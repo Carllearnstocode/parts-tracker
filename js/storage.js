@@ -247,6 +247,40 @@ const PitStopStorage = (() => {
     return parts[idx];
   }
 
+  function recordPartService(id, data) {
+    const parts = getAllParts();
+    const idx = parts.findIndex((p) => p.id === id);
+    if (idx === -1) return null;
+
+    const part = parts[idx];
+    const service = {
+      id: 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      date: data.date,
+      odometerKm: data.odometerKm,
+      scheduleType: data.scheduleType,
+      intervalKm: data.intervalKm || null,
+      intervalDays: data.intervalDays || null,
+      createdAt: new Date().toISOString(),
+    };
+    const baselineUpdated = !part.baselineDate || service.date >= part.baselineDate;
+
+    parts[idx] = {
+      ...part,
+      serviceHistory: [...(Array.isArray(part.serviceHistory) ? part.serviceHistory : []), service],
+      ...(baselineUpdated ? {
+        baselineDate: service.date,
+        baselineOdometerKm: service.odometerKm,
+        scheduleType: service.scheduleType,
+        intervalKm: service.intervalKm,
+        intervalDays: service.intervalDays,
+        photo: data.photo || null,
+      } : {}),
+    };
+
+    if (!saveAllParts(parts)) return null;
+    return { service, baselineUpdated };
+  }
+
   function deletePart(id) {
     saveAllParts(getAllParts().filter((p) => p.id !== id));
   }
@@ -667,6 +701,7 @@ const PitStopStorage = (() => {
     getPart,
     addPart,
     updatePart,
+    recordPartService,
     deletePart,
     deletePartsForVehicle,
     computePartStatus,

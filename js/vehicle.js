@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const nameField = document.getElementById('part-name');
   const purchaseDateField = document.getElementById('part-purchase-date');
   const installDateField = document.getElementById('part-install-date');
-  const scheduleButtons = document.querySelectorAll('.schedule-btn');
+  const scheduleButtons = form.querySelectorAll('.schedule-btn');
   const intervalKmRow = document.getElementById('interval-km-row');
   const intervalDaysRow = document.getElementById('interval-days-row');
   const intervalKmField = document.getElementById('part-interval-km');
@@ -55,6 +55,23 @@ document.addEventListener('DOMContentLoaded', () => {
   const partPhotoPreview = document.getElementById('part-photo-preview');
   const partPhotoLabel = document.getElementById('part-photo-label');
   const partPhotoRemove = document.getElementById('part-photo-remove');
+  const serviceModal = document.getElementById('service-modal');
+  const serviceForm = document.getElementById('service-form');
+  const serviceSaveButton = serviceForm.querySelector('[type="submit"]');
+  const servicePartIdField = document.getElementById('service-part-id');
+  const serviceDateField = document.getElementById('service-date');
+  const serviceOdometerField = document.getElementById('service-odometer');
+  const serviceOdometerUnit = document.getElementById('service-odometer-unit');
+  const serviceScheduleButtons = document.querySelectorAll('.service-schedule-btn');
+  const serviceIntervalKmRow = document.getElementById('service-interval-km-row');
+  const serviceIntervalDaysRow = document.getElementById('service-interval-days-row');
+  const serviceIntervalKmField = document.getElementById('service-interval-km');
+  const serviceIntervalDaysField = document.getElementById('service-interval-days');
+  const serviceIntervalKmUnit = document.getElementById('service-interval-km-unit');
+  const servicePhotoInput = document.getElementById('service-photo-input');
+  const servicePhotoPreview = document.getElementById('service-photo-preview');
+  const servicePhotoLabel = document.getElementById('service-photo-label');
+  const servicePhotoRemove = document.getElementById('service-photo-remove');
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const maxPartTilt = 4;
@@ -99,12 +116,21 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('blur', clearLitPartCard);
 
   let currentSchedule = 'distance';
+  let currentServiceSchedule = 'distance';
   let pendingPartPhoto = null;
+  let pendingServicePhoto = null;
+  let servicePhotoProcessing = false;
 
   function setPartPhotoPreview(photo) {
     partPhotoPreview.innerHTML = photo ? `<img src="${photo}" alt="">` : PLACEHOLDER_PHOTO_HTML;
     partPhotoLabel.textContent = photo ? 'Replace photo' : 'Upload photo';
     partPhotoRemove.hidden = !photo;
+  }
+
+  function setServicePhotoPreview(photo) {
+    servicePhotoPreview.innerHTML = photo ? `<img src="${photo}" alt="">` : PLACEHOLDER_PHOTO_HTML;
+    servicePhotoLabel.textContent = photo ? 'Replace photo' : 'Upload photo';
+    servicePhotoRemove.hidden = !photo;
   }
 
   /* ---------------------------------------------------------------------
@@ -284,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="part-card-dates">
             Installed ${formatDate(part.installDate)} &middot; ${escapeHtml(scheduleSummary(part) || 'no interval set')}
           </div>
+          <button type="button" class="btn btn-ghost btn-sm part-service-btn" data-service-part="${part.id}">Log service</button>
         </div>
       `;
       listEl.appendChild(card);
@@ -292,6 +319,53 @@ document.addEventListener('DOMContentLoaded', () => {
     listEl.querySelectorAll('[data-edit-part]').forEach((btn) => {
       btn.addEventListener('click', () => openModal(btn.dataset.editPart));
     });
+    listEl.querySelectorAll('[data-service-part]').forEach((btn) => {
+      btn.addEventListener('click', () => openServiceModal(btn.dataset.servicePart));
+    });
+  }
+
+  /* ---------------------------------------------------------------------
+     Service log
+     --------------------------------------------------------------------- */
+  const serviceLogEl = document.getElementById('service-log');
+  const serviceLogToggle = document.getElementById('service-log-toggle');
+  const serviceLogShell = document.getElementById('service-log-shell');
+  let serviceLogCollapsed = true;
+
+  function setServiceLogExpanded(expanded) {
+    serviceLogCollapsed = !expanded;
+    serviceLogEl.hidden = !expanded;
+    serviceLogToggle.setAttribute('aria-expanded', String(expanded));
+    serviceLogToggle.textContent = expanded ? 'Hide service history' : 'Show service history';
+  }
+
+  serviceLogToggle.addEventListener('click', () => {
+    setServiceLogExpanded(serviceLogCollapsed);
+  });
+
+  setServiceLogExpanded(false);
+
+  function renderServiceLog() {
+    const history = PitStopStorage.getParts(vehicle.id)
+      .flatMap((part) => (Array.isArray(part.serviceHistory) ? part.serviceHistory : [])
+        .map((service) => ({ ...service, partName: part.name })))
+      .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const hasServices = history.length > 0;
+    serviceLogShell.hidden = !hasServices;
+    serviceLogToggle.hidden = !hasServices;
+    serviceLogEl.hidden = !hasServices || serviceLogCollapsed;
+    serviceLogToggle.textContent = serviceLogCollapsed ? 'Show service history' : 'Hide service history';
+    serviceLogToggle.setAttribute('aria-expanded', String(!serviceLogCollapsed));
+    serviceLogEl.innerHTML = history.map((service) => {
+      const odometer = Math.round(PitStopStorage.fromKm(service.odometerKm, vehicle.odometerUnit) * 10) / 10;
+      return `
+        <div class="service-log-row">
+          <span class="trip-log-date">${formatDate(service.date)}</span>
+          <span class="service-log-part">${escapeHtml(service.partName)}</span>
+          <span class="trip-log-distance">${odometer.toLocaleString()} ${vehicle.odometerUnit}</span>
+          <span class="service-log-schedule">${escapeHtml(scheduleSummary(service) || 'no interval set')}</span>
+        </div>`;
+    }).join('');
   }
 
   /* ---------------------------------------------------------------------
@@ -340,7 +414,43 @@ document.addEventListener('DOMContentLoaded', () => {
     nameField.focus();
   }
 
+  function setServiceSchedule(type) {
+    currentServiceSchedule = type;
+    serviceScheduleButtons.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.serviceSchedule === type));
+    serviceIntervalKmRow.hidden = type === 'time';
+    serviceIntervalDaysRow.hidden = type === 'distance';
+  }
+
+  serviceScheduleButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setServiceSchedule(btn.dataset.serviceSchedule));
+  });
+
+  function openServiceModal(partId) {
+    const part = PitStopStorage.getPart(partId);
+    if (!part) return;
+
+    serviceForm.reset();
+    servicePartIdField.value = part.id;
+    serviceDateField.value = new Date().toISOString().slice(0, 10);
+    serviceDateField.min = part.installDate || '';
+    serviceDateField.max = new Date().toISOString().slice(0, 10);
+    serviceOdometerField.value = Math.round(PitStopStorage.fromKm(vehicle.currentOdometerKm || 0, vehicle.odometerUnit) * 10) / 10;
+    serviceOdometerUnit.textContent = vehicle.odometerUnit;
+    serviceIntervalKmUnit.textContent = vehicle.odometerUnit;
+    setServiceSchedule(part.scheduleType || 'distance');
+    if (part.intervalKm) {
+      serviceIntervalKmField.value = Math.round(PitStopStorage.fromKm(part.intervalKm, vehicle.odometerUnit));
+    }
+    if (part.intervalDays) serviceIntervalDaysField.value = part.intervalDays;
+    pendingServicePhoto = part.photo || null;
+    servicePhotoInput.value = '';
+    setServicePhotoPreview(pendingServicePhoto);
+    serviceModal.hidden = false;
+    serviceDateField.focus();
+  }
+
   function closeModal() { modal.hidden = true; }
+  function closeServiceModal() { serviceModal.hidden = true; }
 
   document.getElementById('add-part-btn').addEventListener('click', () => openModal(null));
   document.querySelectorAll('[data-open-part-form]').forEach((btn) =>
@@ -365,10 +475,79 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  servicePhotoInput.addEventListener('change', async () => {
+    const file = servicePhotoInput.files[0];
+    if (!file) return;
+    servicePhotoProcessing = true;
+    serviceSaveButton.disabled = true;
+    try {
+      pendingServicePhoto = await PitStopStorage.compressPhoto(file);
+      setServicePhotoPreview(pendingServicePhoto);
+    } catch (err) {
+      console.error('PitStop: service photo processing failed', err);
+      alert('Could not process that image. Try a different file.');
+    } finally {
+      servicePhotoProcessing = false;
+      serviceSaveButton.disabled = false;
+    }
+  });
+
   partPhotoRemove.addEventListener('click', () => {
     pendingPartPhoto = null;
     partPhotoInput.value = '';
     setPartPhotoPreview(null);
+  });
+
+  servicePhotoRemove.addEventListener('click', () => {
+    pendingServicePhoto = null;
+    servicePhotoInput.value = '';
+    setServicePhotoPreview(null);
+  });
+
+  document.getElementById('service-modal-close').addEventListener('click', closeServiceModal);
+  document.getElementById('service-cancel-btn').addEventListener('click', closeServiceModal);
+  serviceModal.addEventListener('click', (event) => {
+    if (event.target === serviceModal) closeServiceModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !serviceModal.hidden) closeServiceModal();
+  });
+
+  serviceForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (servicePhotoProcessing) return;
+    const partId = servicePartIdField.value;
+    const part = PitStopStorage.getPart(partId);
+    if (!part) {
+      alert('This part could not be found. Close the form and try again.');
+      return;
+    }
+
+    const intervalKm = serviceIntervalKmField.value
+      ? PitStopStorage.toKm(Number(serviceIntervalKmField.value), vehicle.odometerUnit)
+      : null;
+    const intervalDays = serviceIntervalDaysField.value ? Number(serviceIntervalDaysField.value) : null;
+    const result = PitStopStorage.recordPartService(partId, {
+      date: serviceDateField.value,
+      odometerKm: PitStopStorage.toKm(Number(serviceOdometerField.value), vehicle.odometerUnit),
+      scheduleType: currentServiceSchedule,
+      intervalKm: currentServiceSchedule === 'time' ? null : intervalKm,
+      intervalDays: currentServiceSchedule === 'distance' ? null : intervalDays,
+      photo: pendingServicePhoto,
+    });
+
+    if (!result) {
+      alert('Could not save this service record. Please try again.');
+      return;
+    }
+
+    closeServiceModal();
+    renderParts();
+    renderServiceLog();
+    PitStopStorage.sendOverdueNotifications(true);
+    if (!result.baselineUpdated) {
+      alert('Service added to history. Because its date is earlier than the latest maintenance baseline, the current schedule was left unchanged.');
+    }
   });
 
   /* ---------------------------------------------------------------------
@@ -397,7 +576,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const existingId = idField.value;
     if (existingId) {
       const existing = PitStopStorage.getPart(existingId);
-      PitStopStorage.updatePart(existingId, { ...data, baselineOdometerKm: existing.baselineOdometerKm });
+      PitStopStorage.updatePart(existingId, {
+        ...data,
+        baselineDate: existing.baselineDate || installDate,
+        baselineOdometerKm: existing.baselineOdometerKm,
+      });
     } else {
       PitStopStorage.addPart(data);
     }
@@ -405,6 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PitStopStorage.maybeRequestNotificationPermission();
     closeModal();
     renderParts();
+    renderServiceLog();
     PitStopStorage.sendOverdueNotifications(true);
   });
 
@@ -415,6 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
       PitStopStorage.deletePart(id);
       closeModal();
       renderParts();
+      renderServiceLog();
       PitStopStorage.sendOverdueNotifications(true);
     }
   });
@@ -444,6 +629,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderSummary();
   attachVehicleAccent();
   renderParts();
+  renderServiceLog();
 
   if (window.location.hash) {
     const targetPart = document.getElementById(window.location.hash.slice(1));
@@ -599,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderSummary();
     renderParts();
     renderTripLog();
+    renderServiceLog();
     PitStopStorage.sendOverdueNotifications(true);
   }
 
