@@ -150,6 +150,11 @@
   <!-- Parts list -->
   <div id="parts-list" class="parts-list"></div>
 
+  <div id="service-log-shell" class="service-log-shell" hidden>
+    <button id="service-log-toggle" class="trip-log-toggle" type="button" aria-expanded="false" hidden>Show service history</button>
+    <div id="service-log" class="service-log" hidden></div>
+  </div>
+
   <div class="dealership-trigger-row dealership-trigger-row--bottom">
     <div class="dealership-question">
       <span class="dealership-question-label">Looking for parts?</span>
@@ -246,6 +251,84 @@
         <div class="modal-actions-right">
           <button type="button" id="part-cancel-btn" class="btn btn-ghost">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Part</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Log Part Service modal -->
+<div id="service-modal" class="modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
+    <div class="modal-header">
+      <h2 id="service-modal-title">Log Service</h2>
+      <button id="service-modal-close" class="modal-close" type="button" aria-label="Close">&times;</button>
+    </div>
+
+    <form id="service-form" class="vehicle-form" autocomplete="off">
+      <input type="hidden" id="service-part-id" value="">
+
+      <div class="photo-field part-photo-field">
+        <div id="service-photo-preview" class="photo-preview part-photo-preview">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+            <path d="M4 7h3l2-3h6l2 3h3v12H4z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <circle cx="12" cy="13" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div class="photo-field-controls">
+          <label for="service-photo-input" class="btn btn-ghost btn-sm">
+            <span id="service-photo-label">Upload photo</span>
+          </label>
+          <input type="file" id="service-photo-input" accept="image/*" class="visually-hidden">
+          <button type="button" id="service-photo-remove" class="btn-text" hidden>Remove photo</button>
+        </div>
+      </div>
+
+      <div class="form-row form-row-split">
+        <div>
+          <label for="service-date">Service date</label>
+          <input type="date" id="service-date" required>
+        </div>
+        <div>
+          <label for="service-odometer">Odometer at service</label>
+          <div class="odo-input-group">
+            <input type="number" id="service-odometer" min="0" step="0.1" required>
+            <span class="unit-suffix mono" id="service-odometer-unit">km</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label>Next maintenance schedule</label>
+        <div class="schedule-type-toggle" role="radiogroup" aria-label="Next maintenance schedule">
+          <button type="button" class="schedule-btn service-schedule-btn is-active" data-service-schedule="distance">By Distance</button>
+          <button type="button" class="schedule-btn service-schedule-btn" data-service-schedule="time">By Days</button>
+          <button type="button" class="schedule-btn service-schedule-btn" data-service-schedule="whichever">Whichever First</button>
+        </div>
+      </div>
+
+      <div class="form-row" id="service-interval-km-row">
+        <label for="service-interval-km">Service every</label>
+        <div class="odo-input-group">
+          <input type="number" id="service-interval-km" min="1" step="1">
+          <span class="unit-suffix mono" id="service-interval-km-unit">km</span>
+        </div>
+      </div>
+
+      <div class="form-row" id="service-interval-days-row" hidden>
+        <label for="service-interval-days">Service every</label>
+        <div class="odo-input-group">
+          <input type="number" id="service-interval-days" min="1" step="1">
+          <span class="unit-suffix mono">days</span>
+        </div>
+      </div>
+
+      <p class="field-hint">The date and odometer reading reset the maintenance baseline. Older service dates are saved to history without replacing a newer baseline.</p>
+
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button type="button" id="service-cancel-btn" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Service</button>
         </div>
       </div>
     </form>
